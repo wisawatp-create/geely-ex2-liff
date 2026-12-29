@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Geely EX2 Charge & Cost (LIFF)</title>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f1f5f9;
+      margin: 0;
+      padding: 16px;
+      color: #0f172a;
+    }
+    .container { max-width: 480px; margin: 0 auto; }
+    .card {
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+      margin-bottom: 14px;
+    }
+    h2 { margin: 0 0 4px 0; font-size: 1.15rem; color: #0f172a; }
+    .sub { font-size: 0.82rem; color: #64748b; margin-bottom: 14px; }
+
+    /* Battery Visual */
+    .bat-bar {
+      height: 28px;
+      background: #e2e8f0;
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      margin: 10px 0 8px;
+      border: 1px solid #cbd5e1;
+    }
+    .bat-start {
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+      height: 100%;
+      transition: width 0.2s;
+    }
+    .bat-add {
+      background: linear-gradient(90deg, #16a34a, #4ade80);
+      height: 100%;
+      transition: width 0.2s;
+    }
+    .bat-legend {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: #475569;
+      margin-bottom: 12px;
+    }
+
+    /* Controls */
+    .group { margin-bottom: 12px; }
+    .group label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    input[type="range"] { width: 100%; accent-color: #06c755; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    input[type="number"] {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    input[type="number"]:focus { border-color: #06c755; }
+    .hint { font-size: 0.72rem; color: #64748b; margin-top: 4px; }
+
+    .chips { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+    .chip {
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: #dcfce7;
+      border-color: #06c755;
+      color: #15803d;
+      font-weight: 600;
+    }
+    .btn-clear {
+      background: #f1f5f9;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 4px;
+    }
+
+    /* Main Button */
+    .btn-submit {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      background: #06c755;
+      color: #ffffff;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(6, 199, 85, 0.25);
+    }
+    .btn-submit:disabled { background: #94a3b8; box-shadow: none; cursor: not-allowed; }
+    #status {
+      text-align: center;
+      font-size: 0.85rem;
+      color: #334155;
+      margin-top: 10px;
+      min-height: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Card 1: แบตเตอรี่ (แสดงขึ้นก่อน) -->
+    <div class="card">
+      <h2>🔋 สถานะแบตเตอรี่ Geely EX2</h2>
+      <div class="sub">ความจุ 39.4 kWh (LFP) • AC สูงสุด 6.6 kW (~30A)</div>
+
+      <div class="bat-bar">
+        <div class="bat-start" id="batStart" style="width: 20%"></div>
+        <div class="bat-add" id="batAdd" style="width: 80%"></div>
+      </div>
+      <div class="bat-legend">
+        <span>เริ่ม: <strong id="startText">20%</strong></span>
+        <span>เพิ่ม: <strong id="diffText">+80% (+31.52 kWh)</strong></span>
+        <span>เป้า: <strong id="targetText">100%</strong></span>
+      </div>
+
+      <div class="group">
+        <label>แบตเตอรี่เริ่มต้น (%) <span id="startVal">20%</span></label>
+        <input type="range" id="startSoc" min="0" max="99" value="20" oninput="updateUI()" />
+      </div>
+
+      <div class="group">
+        <label>แบตเตอรี่เป้าหมาย (%) <span id="targetVal">100%</span></label>
+        <input type="range" id="targetSoc" min="1" max="100" value="100" oninput="updateUI()" />
+      </div>
+    </div>
+
+    <!-- Card 2: เงื่อนไขการคำนวณ -->
+    <div class="card">
+      <h2>⚙️ กำหนดเงื่อนไขการชาร์จ</h2>
+      <div class="sub">กรอกอย่างใดอย่างหนึ่ง หรือเว้นว่างทั้งคู่เพื่อดูตาราง 6A–30A</div>
+
+      <div class="row-2">
+        <div class="group">
+          <label>เวลาชาร์จ (ชม.)</label>
+          <input type="number" id="inputHours" placeholder="เช่น 6" value="6" min="0.5" max="48" step="0.5" oninput="onHoursInput()" />
+        </div>
+        <div class="group">
+          <label>กระแสไฟ (Amp)</label>
+          <input type="number" id="inputAmp" placeholder="เช่น 16" min="6" max="32" step="1" oninput="onAmpInput()" />
+        </div>
+      </div>
+      <button type="button" class="btn-clear" onclick="clearBoth()">ล้างทั้งสองช่อง (ดูตารางเปรียบเทียบ 6A–30A)</button>
+
+      <div class="group" style="margin-top: 14px;">
+        <label>ค่าไฟต่อหน่วย (บาท/kWh)</label>
+        <input type="number" id="rate" value="4.20" min="1" max="20" step="0.01" />
+        <div class="chips">
+          <button type="button" class="chip" onclick="setRate(2.63, this)">TOU Off-Peak 2.63</button>
+          <button type="button" class="chip active" onclick="setRate(4.20, this)">ปกติ 4.20</button>
+          <button type="button" class="chip" onclick="setRate(5.80, this)">TOU Peak 5.80</button>
+        </div>
+      </div>
+    </div>
+
+    <button id="submitBtn" class="btn-submit" onclick="sendToAppsScript()">
+      📤 คำนวณ บันทึก &amp; ส่ง Flex Message
+    </button>
+    <div id="status"></div>
+  </div>
+
+  <script>
+    // ======= ตั้งค่าของคุณตรงนี้ =======
+    const GAS_URL = 'https://script.google.com/macros/s/AKfycbz88R6xib5GC5iXKWFRPSqHkKTKF2Mk79phpyLd0wJSnjQRooqx2yVCZUFyLehUqilKRQ/exec';
+    const LIFF_ID = 'ใส่_LIFF_ID_ในขั้นที่_3';
+    // ===================================
+
+    const CAPACITY_KWH = 39.4;
+    let userProfile = { displayName: 'ผู้ใช้ LINE' };
+
+    async function initLiff() {
+      if (!LIFF_ID || LIFF_ID.includes('ใส่_')) return;
+      try {
+        await liff.init({ liffId: LIFF_ID });
+        if (!liff.isLoggedIn()) {
+          liff.login();
+          return;
+        }
+        userProfile = await liff.getProfile();
+      } catch (err) {
+        console.warn('LIFF init error:', err);
+      }
+    }
+
+    function updateUI() {
+      let start = Number(document.getElementById('startSoc').value);
+      let target = Number(document.getElementById('targetSoc').value);
+      if (target <= start) {
+        target = Math.min(100, start + 1);
+        document.getElementById('targetSoc').value = target;
+      }
+      const diff = target - start;
+      const kwh = (CAPACITY_KWH * (diff / 100)).toFixed(2);
+
+      document.getElementById('startVal').textContent = start + '%';
+      document.getElementById('targetVal').textContent = target + '%';
+      document.getElementById('startText').textContent = start + '%';
+      document.getElementById('targetText').textContent = target + '%';
+      document.getElementById('diffText').textContent = `+${diff}% (+${kwh} kWh)`;
+
+      document.getElementById('batStart').style.width = start + '%';
+      document.getElementById('batAdd').style.width = diff + '%';
+    }
+
+    function onHoursInput() {
+      if (document.getElementById('inputHours').value !== '') {
+        document.getElementById('inputAmp').value = '';
+      }
+    }
+
+    function onAmpInput() {
+      if (document.getElementById('inputAmp').value !== '') {
+        document.getElementById('inputHours').value = '';
+      }
+    }
+
+    function clearBoth() {
+      document.getElementById('inputHours').value = '';
+      document.getElementById('inputAmp').value = '';
+    }
+
+    function setRate(val, el) {
+      document.getElementById('rate').value = val.toFixed(2);
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      el.classList.add('active');
+    }
+
+    async function sendToAppsScript() {
+      const btn = document.getElementById('submitBtn');
+      const status = document.getElementById('status');
+      btn.disabled = true;
+      status.textContent = 'กำลังส่งข้อมูลไปคำนวณที่ Apps Script...';
+
+      const payload = {
+        userName: userProfile.displayName,
+        startSoc: Number(document.getElementById('startSoc').value),
+        targetSoc: Number(document.getElementById('targetSoc').value),
+        hours: document.getElementById('inputHours').value,
+        amp: document.getElementById('inputAmp').value,
+        rate: Number(document.getElementById('rate').value) || 4.20
+      };
+
+      try {
+        const res = await fetch(GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (data.status !== 'success') {
+          throw new Error(data.message || 'Apps Script error');
+        }
+
+        // ถ้าเปิดในแอป LINE ให้ส่ง Flex Message ที่ได้จาก Apps Script กลับเข้าแชต
+        if (typeof liff !== 'undefined' && liff.isInClient() && data.flexMessage) {
+          await liff.sendMessages([data.flexMessage]);
+          status.textContent = '✅ บันทึกและส่ง Flex Message เรียบร้อย!';
+          liff.closeWindow();
+        } else {
+          status.textContent = `✅ บันทึกลง Sheet เรียบร้อย! (โหมด: ${data.mode}, ค่าไฟ: ${data.estCost} บาท)`;
+        }
+      } catch (err) {
+        status.textContent = '❌ เกิดข้อผิดพลาด: ' + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    updateUI();
+    initLiff();
+  </script>
+</body>
+</html>
